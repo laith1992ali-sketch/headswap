@@ -1,7 +1,7 @@
 {
   "app_control": {
-    "latest_version_code": 441,
-    "latest_version_name": "4.4.1",
+    "latest_version_code": 442,
+    "latest_version_name": "4.4.2",
     "force_update": false,
     "update_url": "https://github.com",
     "update_message_ar": "يتوفر تحديث جديد لتطبيق AutoLink AI Box يتضمن تحسينات في الأداء والاستقرار.",
@@ -27,5 +27,9 @@
     "phone": "07730159000",
     "whatsapp": "https://wa.me",
     "telegram": "https://t.me"
-  }
+  },
+  "latest_version": "4.4.2",
+  "latest_version_code": 442,
+  "apk_url": "https://github.com",
+  "force_update": false
 }
