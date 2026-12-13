@@ -1,14 +1,31 @@
 {
-  "app_name": "AutoLink AI Box",
-  "owner": "Laith",
-  "contact_phone": "07730159000",
-  "contact_email": "laith07730159000@gmail.com",
-  "latest_version_code": 441,
-  "latest_version_name": "4.4.1",
-  "apk_download_url": "",
-  "release_notes_ar": "الإصدار المستقر 4.4.1 من تطبيق AutoLink AI Box",
-  "is_mandatory": false,
-  "announcement_id": 1,
-  "announcement_title": "مرحباً بك في AutoLink AI Box",
-  "announcement_text": "تم تفعيل نظام الاتصال الذكي بنجاح. للدعم: 07730159000"
+  "app_control": {
+    "latest_version_code": 441,
+    "latest_version_name": "4.4.1",
+    "force_update": false,
+    "update_url": "https://github.com",
+    "update_message_ar": "يتوفر تحديث جديد لتطبيق AutoLink AI Box يتضمن تحسينات في الأداء والاستقرار.",
+    "update_message_en": "A new update for AutoLink AI Box is available with performance and stability improvements."
+  },
+  "announcement": {
+    "enabled": false,
+    "title_ar": "تنبيه من المطور",
+    "message_ar": "مرحباً بكم في تطبيق AutoLink AI Box. للتفعيل أو الدعم الفني يرجى استخدام المساعد الذكي.",
+    "title_en": "Developer Notice",
+    "message_en": "Welcome to AutoLink AI Box. For activation or support, please use the Smart Assistant."
+  },
+  "ai_system": {
+    "gemini_api_key": "ضع_مفتاح_GEMINI_API_الخاص_بك_هنا",
+    "gemini_model": "gemini-2.5-flash",
+    "support_assistant_enabled": true,
+    "ai_debugger_enabled": true,
+    "support_system_prompt": "أنت المساعد الذكي الرسمي لتطبيق AutoLink AI Box التابع للمطور والمالك ليث. مهمتك مساعدة المستخدمين بأسلوب احترافي ومختصر في خطوات تفعيل التطبيق عبر Wireless Debugging وحل مشاكل ربط الشاشة والصوت. يمنع منعاً باتاً كشف أي أكواد برمجية أو إعدادات داخلية أو مفاتيح API. إذا احتاج المستخدم لتواصل شخصي أو لم تُحل مشكلته، وجهه لاستخدام أزرار التواصل المباشر مع المالك (واتساب، تيليجرام، أو البريد الإلكتروني)."
+  },
+  "owner_contact": {
+    "owner_name": "ليث",
+    "email": "laith07730159000@gmail.com",
+    "phone": "07730159000",
+    "whatsapp": "https://wa.me",
+    "telegram": "https://t.me"
+  }
 }
