@@ -59,6 +59,7 @@ import com.yegorkapomidorka.headswap.aa.VideoMode
 import com.yegorkapomidorka.headswap.desktop.DesktopAppCatalog
 import com.yegorkapomidorka.headswap.dex.DelegatedDesktopAccess
 import com.yegorkapomidorka.headswap.dex.DesktopAudioAccess
+import com.yegorkapomidorka.headswap.dex.DesktopAudioLoopback
 import com.yegorkapomidorka.headswap.dex.DesktopPick
 import com.yegorkapomidorka.headswap.dex.DexPrefs
 import com.yegorkapomidorka.headswap.dex.VdmHostRestart
@@ -66,6 +67,7 @@ import com.yegorkapomidorka.headswap.dex.VideoRangeMode
 import com.yegorkapomidorka.headswap.diag.DiagActions
 import com.yegorkapomidorka.headswap.link.bt.CarBtState
 import com.yegorkapomidorka.headswap.link.box.BoxFlasher
+import com.yegorkapomidorka.headswap.link.box.BoxFlashProto
 import com.yegorkapomidorka.headswap.link.car.CarNetwork
 import com.yegorkapomidorka.headswap.link.car.CarPairing
 import com.yegorkapomidorka.headswap.link.car.CarProfile
@@ -647,7 +649,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
             s, name, if (s.kind == WlKind.STATE) CarLifeState.wireless else null, warn, wlNoPermission,
             wlCwResultText.isNotEmpty() && s.kind != WlKind.SETUP,
             prefs.boxFlashedName.takeIf { s.flashedRow }, fl,
-            mode == WlMode.BOX && BridgeMode.effective(aa.bridgeMode, Build.VERSION.SDK_INT) == BridgeMode.ANDROID_AUTO,
+            flashed,
         )
         if (v == wlShown) return
         wlShown = v
@@ -726,7 +728,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
                 setOnClickListener { stopIfRunning() }
             }, lp(MATCH, c.dp(60)))
         }
-        // без галочки в Android Auto бокс не уходит в режим AA и ГУ через него молчит (лог 30.11)
+        // штатный беспроводной AA сам проходит рукопожатие с боксом и занимает его (h1787, 13.12) - просим выключить
         if (v.aaHint) {
             root.addView(c.text(c.getString(R.string.wl_box_aa_hint), 14f, 500, c.clr(R.color.pri)).apply {
                 setOnClickListener { Actions.openAaSettings(c) }
@@ -1341,7 +1343,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         val none = c.getString(R.string.fl_no_answer)
         fun row(label: String, need: String, have: String?, check: Boolean, header: Boolean = false) = c.hbox(8).apply {
             minimumHeight = c.dp(32)
-            val bad = check && !need.equals(have, true)
+            val bad = check && need.split(" / ").none { it.equals(have, true) }
             val col = if (header) R.color.on2 else R.color.on
             addView(c.text(label, 14f, 500, c.clr(R.color.on2)), lp(0, WRAP, 0.8f))
             addView(c.text(need, 14f, if (header) 500 else 600, c.clr(col)), lp(0, WRAP, 1f))
@@ -1349,7 +1351,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         }
         return c.vbox(2).apply {
             addView(row("", c.getString(R.string.fl_col_need), c.getString(R.string.fl_col_this), false, header = true))
-            addView(row(c.getString(R.string.fl_row_chip), "AK3918AN", w["platform"], true))
+            addView(row(c.getString(R.string.fl_row_chip), BoxFlashProto.CHIPS.joinToString(" / ") { it.platform }, w["platform"], true))
             addView(row(c.getString(R.string.fl_row_fw), "Suding", w["custom"], true))
             addView(row(c.getString(R.string.fl_row_ver), "—", w["system_version"], false))
             addView(row(c.getString(R.string.fl_row_wifi), "—", fl.boxName, false))
@@ -2033,6 +2035,25 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
 
     // --- звук и микрофон ---
 
+    /** Яндекс Про: звуки заказов в канал подсказок и их усиление. Раздел виден, только если Про установлен. */
+    private fun buildYandexPro() {
+        val c = ctx
+        body.addView(c.sectionTitle(c.getString(R.string.set_pro)))
+        body.addView(ToggleRow(c, c.getString(R.string.set_pro_to_nav), c.getString(R.string.set_pro_to_nav_sub), aa.proToNav) {
+            aa.proToNav = it }.view, lp(MATCH, WRAP))
+        val rows = LinkedHashMap<Int, RadioRow>()
+        for ((pct, res) in listOf(100 to R.string.set_pro_gain_100, 150 to R.string.set_pro_gain_150,
+                200 to R.string.set_pro_gain_200, 300 to R.string.set_pro_gain_300)) {
+            val row = RadioRow(c, c.getString(res), "") {
+                aa.proGain = pct
+                for ((p, r) in rows) r.setSelected(p == pct)
+            }
+            rows[pct] = row
+            row.setSelected(aa.proGain == pct)
+            body.addView(row.view, lp(MATCH, WRAP))
+        }
+    }
+
     private fun buildSound() {
         val c = ctx
         body.addView(c.sectionTitle(c.getString(R.string.set_sound)))
@@ -2052,6 +2073,8 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
             body.addView(row.view, lp(MATCH, WRAP))
         }
         refreshNavChannel()
+
+        if (runCatching { c.packageManager.getApplicationInfo(DesktopAudioLoopback.YANDEX_PRO, 0) }.isSuccess) buildYandexPro()
 
         body.addView(c.sectionTitle(c.getString(R.string.set_music_rate)))
         body.addView(musicRateField().view, lp(MATCH, WRAP))

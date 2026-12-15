@@ -63,7 +63,7 @@
 Бокс: ACL выбранного бокса или открытие приложения без живого сервиса (`CarAutoStart.onOpen` из `MainActivity.onResume`; после force stop ACL не приходит) (оба - `ACTION_BOX_AUTO`) или сразу после выбора (`ACTION_BOX`) → `BoxConnector`.
 Прошивка бокса (экран «По воздуху» → «Бокс в USB», пока бокс не прошит или нужен откат): `BoxFlasher` (синглтон, одна нить, поля `step`/`progress`/`boxName`/`wrong`,
 экран опрашивает их в tick) качает `.swu` с GitHub pre-release `smartbox-fw-1` в `cacheDir/boxfw` (размер и md5 зашиты в `BoxFlashProto`), входит в Wi-Fi бокса через
-`WifiNetworkSpecifier` (без `bindProcessToNetwork`), спрашивает `getversion` (нужны `platform`=AK3918AN и `custom`=suding), по подтверждению льёт куски в `downfile.cgi`,
+`WifiNetworkSpecifier` (без `bindProcessToNetwork`), спрашивает `getversion` (нужны `custom`=suding и `platform` из `BoxFlashProto.CHIPS`: AK3918AN или AX1800M; прошивки качаются под оба чипа, нужная выбирается по ответу, ADR 0094), по подтверждению льёт куски в `downfile.cgi`,
 зовёт `submition.cgi` и `reboot.cgi`, ждёт возврата бокса. Флаг `WlModePrefs.boxFlashed` (+ `boxFlashedName`) задаёт ряд экрана: А (не прошит) / Б (прошит, не выбран) / В (выбран);
 «Забыть» и смена режима его не сбрасывают, запомненный в режиме BOX бокс считается прошитым. Панель бокса - http, разрешено в `network_security_config.xml` только для 192.168.1.101.
 Кабель побеждает воздух. После обрыва кабеля при машине рядом по BT — переход на воздух через 3 с.
@@ -176,12 +176,18 @@ CONTROL0, SENSOR1, VIDEO2, INPUT3, SPEECH4, SYSTEM5, MEDIA6, MIC7, BT8, MEDIA_PL
 ## Логи
 
 - `AppLog`: logcat `Headswap` + файл `headswap-<дата>.log` в external files. `AppLog.msg` пишет `RX|TX <КАНАЛ> 0x… ИМЯ len=…`.
+  Hexdump (`outer:`, `RAW rx`) и SLEEPDIAG только при «Расширенном логировании» (`AaPrefs.verboseLog`); без него файл режется по 4 МиБ,
+  на диске остаются свежие логи на 20 МБ (ADR 0099).
   `WLog`: строки `WL <фаза> <событие> k=v`. `CrashLog`: краши и причины прошлых смертей процесса (`low_memory`).
-- Отчёт пользователя — zip из `LogShare` (`device.txt`, до 5 логов по 4 МиБ с конца, `wireless.log`). Где брать полные логи — память `headswap-logs`.
+- Отчёт пользователя — zip из `LogShare` (`device.txt`, свежие логи на 20 МБ, в расширенном режиме до 5, каждый до 4 МиБ с конца, `wireless.log`). Где брать полные логи — память `headswap-logs`.
 - Ориентиры в логе: `== USB_ACCESSORY_ATTACHED`, `сессия: старт`, `== РЕЗЮМЕ СЕССИИ (N с, причина: …)`, `== HU_INFO:`,
   `== STATISTIC_INFO:`, `== ГУ ПРОСИТ РАЗРЕШЕНИЕ`, `VIDEO_ENCODER_PAUSE`, `шлю пустой VIDEO_HEARTBEAT`, `BRIDGE IDR -> CarLife`,
   `AA сессия установлена`, `AA нет VERSION_RESPONSE`, `EOF (ГУ закрыла сокет)`. EIO — системный текст IOException из
   `StreamTransport` («ошибка чтения/записи: …»).
+- На старте каждой сессии `SettingsDump` пишет все SharedPreferences приложения: строка `НАСТРОЙКИ <файл>: ключ=значение, …`
+  на файл; ключа нет — значение по умолчанию. Видео отдельной строкой всегда, с умолчаниями: `НАСТРОЙКИ видео: videoMode=…,
+  customRes=…, transcode=…, итог=…`. Ключи с pass/ssid/token/nonce пишутся как `(задан)`/`(пусто)`; `crashlog`, `diag_feedback`
+  и `update` пропускаются (h1806).
 - **Разбор лога начинать с `tools/logdiag.py`**, потом `logdigest.py`. Правила общие с приложением (`tools/logdiag_rules.json`
   → assets через `copyLogdiagRules`). **Формат строк лога — контракт:** поменял строку — поправь маркеры в JSON (ADR 0016).
 
@@ -211,7 +217,11 @@ CONTROL0, SENSOR1, VIDEO2, INPUT3, SPEECH4, SYSTEM5, MEDIA6, MIC7, BT8, MEDIA_PL
   Смерть хоста при открытом столе: `VdmHostLink` помнит потерянные дисплеи, `requireTrustedDisplay`/`resize` кидают
   `VdmHostLink.HOST_RESTARTING`, на vivo и Samsung (`VdmHostRestart.restartsAdbdOnUsb`, h1525) `DelegatedDexConnector.failureKind` даёт `VDM_HOST_RESTARTING` (без проверок USB/экрана в `canRecoverDesktop`), `DesktopRecoveryPolicy` (бюджет
   2 попытки, после 30 с жизни стола заново) пересоздаёт стол; новый дисплей ждёт хост (`awaitHost`), на ГУ «Восстанавливаю рабочий стол…» (`desk_ph_recovering`). ADR 0083.
+  Смерть процесса `:delegated` (`HELPER_UNAVAILABLE`, HyperOS убивает его при нехватке памяти) восстанавливается на любом
+  транспорте при включённом и разблокированном экране; аксессуар проверяется только у `USB_AOA` (ADR 0083, дополнение 12.12).
 - **Активация рабочего стола живёт в главном процессе** (`DelegatedDesktopInstrumentation`): процесс убит — активации нет.
+  Сам стол — в процессе `:delegated` (`DelegatedDesktopService`), коннектор биндится с `BIND_IMPORTANT | BIND_ABOVE_CLIENT`:
+  без них HyperOS держала его в cached (adj 705) и убивала при нехватке памяти посреди сессии.
   Против смахивания — «Скрыть Headswap из Недавних» (ADR 0072). «Восстанавливать активацию»: `PhoneActivation.maybeAutoReactivate`
   из `MainActivity.onResume`, без кода, не чаще раза в 5 минут; после активации с телефона `VdmHostRestart.pinAfterActivation`
   закрепляет 5555 на любом бренде (ADR 0073).
@@ -234,7 +244,7 @@ CONTROL0, SENSOR1, VIDEO2, INPUT3, SPEECH4, SYSTEM5, MEDIA6, MIC7, BT8, MEDIA_PL
 | «Алиса только голосом»: молчит на блокировке / плашка врёт | `LauncherActions.voiceOnly` (скрытый слот `alice`, слой 1×1, `assistantHidden`), `PhoneAssistant.watch` (перенос MainActivity Яндекса), `launcher/AliceVoice` (состояния по микрофону, речи и `DesktopAudioState.level`), `AliceVoiceUi`; в логе `ASSIST скрытая`, `ASSIST плашка`; ADR 0034 |
 | Civic 20772104, звук по BT: музыка перебивает скрытую Алису / Алисы не слышно | `DesktopKeys.voiceShortHold` (только канал 20772104 + realme RMX3921), `launcher/VoiceHold` (VR=0 через 0,5 с), `MusicGuard`, `AliceAudio` (`dump audio`), `AliceTalk`; в логе `ASSIST значок голоса`, `страж музыки`, `разговор окончен`; ADR 0087; конец разговора по фокусу при звуке по BT — на всех ГУ (`DesktopKeys.voiceFocusTrack`), ADR 0089 |
 | Gemini голосом: молчит / маршрут или музыка не туда | `LauncherActions.voiceOnly` (`gemini()`: нет Яндекса → KEYCODE_VOICE_ASSIST через `DesktopKeys.injectKey`), `PhoneAssistant.watchPhone` (Google Карты → `RouteIntent.googleMapsDir`, YouTube Music → `musicFromGemini`), голос USAGE_ASSISTANT в `DesktopAudioLoopback`; в логе `ASSIST Gemini`, `ASSIST YouTube Music`, `ASSIST маршрут`; ADR 0035 |
-| Рабочий стол: голос навигатора лаунчера смешан с музыкой / крутилка ГУ не отдельно (h1318) | `DesktopAudioLoopback` (два микса одной политики: медиа без навигаторов и звук приложений-навигаторов по uid (`NavigatorPick.KNOWN`+`KNOWN_ZH`; Яндекс говорит как USAGE_MEDIA, не NAVIGATION_GUIDANCE); нет nav-микса → один как раньше, `navRecord` = null; при `NavChannel.MIX` nav-микс не открывается (`withNav = false`), голос в MEDIA, как в 4.3.0, ADR 0071), нить `headswap-nav-audio` в `DesktopAudioCapture.runNav` → `NavPcmDownmix` (стерео 48 кГц → моно 16 кГц) → `core.onAudio*(CH_AUDIO_SPEECH)` → `navChannelProvider` (VR/TTS), `desktopVoiceStatus` держит VR=1 панели Алисы; в логе `DESKTOP h1318`, `BRIDGE h1318` |
+| Рабочий стол: голос навигатора лаунчера смешан с музыкой / крутилка ГУ не отдельно (h1318) | `DesktopAudioLoopback` (два микса одной политики: медиа без навигаторов и звук приложений-навигаторов по uid (`NavigatorPick.KNOWN`+`KNOWN_ZH`; Яндекс говорит как USAGE_MEDIA, не NAVIGATION_GUIDANCE); нет nav-микса → один как раньше, `navRecord` = null; при `NavChannel.MIX` nav-микс не открывается (`withNav = false`), голос в MEDIA, как в 4.3.0, ADR 0071), Яндекс Про (`ru.yandex.taximeter`, `AaPrefs.proToNav`) тоже в nav-миксе, при `proGain` ≠ 100 — третьим миксом, `NavProMix` подмешивает его с усилением, ADR 0098; нить `headswap-nav-audio` в `DesktopAudioCapture.runNav` → (`NavProMix`) → `NavPcmDownmix` (стерео 48 кГц → моно 16 кГц) → `core.onAudio*(CH_AUDIO_SPEECH)` → `navChannelProvider` (VR/TTS), `desktopVoiceStatus` держит VR=1 панели Алисы; в логе `DESKTOP h1318`, `BRIDGE h1318` |
 | USB встаёт после большого пакета | нарезка `Wire.CHUNK`, `huMazda20622111`, `huBonAuto20362105`; ADR 0009, 0047 |
 | USB рвётся через ~12 с, перед этим кадр > 16 КиБ и слив 0 | тумблер «Лимит кадра 15 КБ» / флаг `huLgePivi21110001`; ADR 0092 |
 | Чёрный экран после камеры заднего хода | свой IDR (`IdrSplice`); ADR 0005 |

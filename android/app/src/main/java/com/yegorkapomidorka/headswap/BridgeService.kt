@@ -1158,6 +1158,7 @@ class BridgeService : Service() {
         val dropStale = AaPrefs(this).dropStaleMedia
         transport.setDropsStaleMedia(dropStale)
         if (dropStale) AppLog.i("== звук: дроп опоздавшей музыки включён в «Для разработчиков» (h1737)")
+        runCatching { SettingsDump.log(this) }.onFailure { AppLog.i("НАСТРОЙКИ: не прочитаны: $it", ui = false) }
 
         // режим моста снимается на подключение; DESKTOP на Android ниже 13 трактуется как Android Auto
         val wantedMode = BridgeMode.effective(AaPrefs(this).bridgeMode, Build.VERSION.SDK_INT)
@@ -1436,12 +1437,13 @@ class BridgeService : Service() {
     /** Всё состояние восстановления принадлежит сервису, а не Activity. */
     private fun canRecoverDesktop(current: CarLifeSession): Boolean = runCatching {
         alive && !stopRequested && session === current &&
-            current.transportKind == TransportCaps.USB_AOA.kind && DelegatedDesktopAccess.isReady(this) &&
+            DelegatedDesktopAccess.isReady(this) &&
             getSystemService(PowerManager::class.java).isInteractive &&
             !getSystemService(KeyguardManager::class.java).isDeviceLocked &&
-            getSystemService(UsbManager::class.java).let { usb ->
+            // аксессуар проверяем только у провода: бокс и Wi-Fi держат свой транспорт, он жив, раз жива сессия
+            (current.transportKind != TransportCaps.USB_AOA.kind || getSystemService(UsbManager::class.java).let { usb ->
                 usb.accessoryList.orEmpty().any { usb.hasPermission(it) }
-            }
+            })
     }.getOrDefault(false)
 
     /**
@@ -1531,7 +1533,9 @@ class BridgeService : Service() {
             observePhysicalUsbDetach("USB session closed and accessory absent")
         }
         // h1407/h1408: пауза до снятия захвата — иначе музыка сразу уходит в динамик телефона
-        DesktopMusicPlayback.linkClosed(s, capturing = DesktopAudioState.running, stopRequested = stopRequested,
+        // h1796: захват мог сняться на миг раньше — аренду записи закрывает сама сессия (бокс, RAV4)
+        val capturing = DesktopAudioState.running || desktopAudioImpl?.outputLost == true
+        DesktopMusicPlayback.linkClosed(s, capturing = capturing, stopRequested = stopRequested,
             physicalUsb = s.transportKind == TransportCaps.USB_AOA.kind)
         desktopAudioImpl?.detach()
         cancelDesktopRecovery()

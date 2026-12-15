@@ -54,6 +54,16 @@ class AaPrefs(ctx: Context) {
         get() = NavChannel.parse(sp.getString("navChannel", NavChannel.DEFAULT.name))
         set(v) = sp.edit().putString("navChannel", v.name).apply()
 
+    /** Яндекс Про (ru.yandex.taximeter) на рабочем столе в канал подсказок, как навигаторы. Читается при старте захвата. */
+    var proToNav: Boolean
+        get() = sp.getBoolean("proToNav", true)
+        set(v) = sp.edit().putBoolean("proToNav", v).apply()
+
+    /** Усиление звука Яндекс Про в канале подсказок, %: 100, 150, 200, 300. 100 = одним миксом с навигаторами. */
+    var proGain: Int
+        get() = sp.getInt("proGain", 200)
+        set(v) = sp.edit().putInt("proGain", v).apply()
+
     /** Прореживание MOVE тача (имя TouchDecimation, по умолчанию Выкл; эксперимент, не входит в пресеты авто). Мост читает на каждое событие. */
     var touchDecimation: TouchDecimation
         get() = TouchDecimation.parse(sp.getString("touchDecimation", TouchDecimation.DEFAULT.name))
@@ -220,6 +230,11 @@ class AaPrefs(ctx: Context) {
     var metaArt16k: Boolean
         get() = sp.getBoolean("metaArt16k", false)
         set(v) = sp.edit().putBoolean("metaArt16k", v).apply()
+
+    /** Расширенное логирование (hexdump, логи не чистятся); по умолчанию выкл, см. [com.yegorkapomidorka.headswap.AppLog]. */
+    var verboseLog: Boolean
+        get() = sp.getBoolean("verboseLog", false)
+        set(v) = sp.edit().putBoolean("verboseLog", v).apply()
 
     /** Подсказки поворотов из AA -> NAVI_NEXT_TURN_INFO (если ГУ подписалась). Читается на подключение. */
     var metaNavi: Boolean
